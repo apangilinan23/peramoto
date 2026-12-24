@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="peramoto.client/peramoto.client.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="peramoto.Server/peramoto.Server.csproj" />
+</Solution>

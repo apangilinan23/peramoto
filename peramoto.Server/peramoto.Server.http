@@ -1,0 +1,6 @@
+@peramoto.Server_HostAddress = http://localhost:5141
+
+GET {{peramoto.Server_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
