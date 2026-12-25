@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
 using peramoto.Server.BetterGov;
-using peramoto.Server.Controllers;
+using peramoto.Server.Domain.Bicam;
 using peramoto.Server.Data;
 using peramoto.Server.Data.Entities;
 
@@ -94,7 +94,8 @@ public sealed class BicamSqlIntegrationTests
             Assert.AreEqual(4, await db.RawResponses.CountAsync(x => x.ImportBatchId == batchId));
             Assert.AreEqual(3, await db.SourceObservations.CountAsync());
 
-            var controller = new BicamController(db, new BicamSyncQueue());
+            var gazetteer = new LocalGazetteer(new[] { new GazetteerPlace("1", "Hospital", "city", null, "Test", 14, 121) });
+            var controller = BicamControllerTests.CreateController(db, gazetteer);
             var first = (OkObjectResult)await controller.GetProjects(null, null, 1, null);
             var page = (BicamProjectsDto)first.Value!;
             Assert.AreEqual(1, page.Items.Count);
@@ -149,16 +150,15 @@ public sealed class BicamSqlIntegrationTests
             candidateQuery.BatchId = batchId + 1;
             Assert.IsInstanceOfType<ConflictObjectResult>(await controller.GetMapCandidates(candidateQuery, CancellationToken.None));
 
-            var gazetteer = new LocalGazetteer(new[] { new GazetteerPlace("1", "Hospital", "city", null, "Test", 14, 121) });
-            var suggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(gazetteer, null, batchId, 1, "Hospital")).Value!;
+            var suggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(null, batchId, 1, "Hospital")).Value!;
             Assert.AreEqual(1, suggestions.Items.Count);
             Assert.AreEqual("Hospital", suggestions.Items[0].Places.Single().Name);
             Assert.IsNotNull(suggestions.NextAfterId);
-            var nextSuggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(gazetteer, long.Parse(suggestions.NextAfterId), batchId, 1, "Hospital")).Value!;
+            var nextSuggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(long.Parse(suggestions.NextAfterId), batchId, 1, "Hospital")).Value!;
             Assert.AreEqual(1, nextSuggestions.Items.Count);
             Assert.AreNotEqual(suggestions.Items[0].Id, nextSuggestions.Items[0].Id);
             Assert.IsNull(nextSuggestions.NextAfterId);
-            Assert.IsInstanceOfType<ConflictObjectResult>(await controller.GetGazetteerSuggestions(gazetteer, null, batchId + 1, 1, "Hospital"));
+            Assert.IsInstanceOfType<ConflictObjectResult>(await controller.GetGazetteerSuggestions(null, batchId + 1, 1, "Hospital"));
 
             var fact = await db.BudgetFacts.SingleAsync(x => x.Id == long.Parse(page.Items[0].Id));
             var project = new Project { CanonicalName = "Example", IdentityStatus = "Confirmed" };

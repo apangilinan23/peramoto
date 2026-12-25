@@ -1,3 +1,19 @@
+@let snapshot = state.snapshot;
+@let overview = state.overview;
+@let overviewError = state.overviewError;
+@let overviewLoading = state.overviewLoading;
+@let projectId = state.projectId;
+@let query = state.query;
+@let unverifiedSuggestion = state.unverifiedSuggestion;
+@let detailLoading = state.detailLoading;
+@let detailError = state.detailError;
+@let detail = state.detail;
+@let sourceDetails = state.sourceDetails;
+@let paginationNotice = state.paginationNotice;
+@let listError = state.listError;
+@let listLoading = state.listLoading;
+@let projects = state.projects;
+@let nextAfterId = state.nextAfterId;
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="header-inner">
@@ -69,11 +85,11 @@
       <div class="notice warning-notice" role="status">
         <strong>{{ snapshot?.state === 'Stale' ? 'Showing a stale snapshot.' : 'A refresh is in progress.' }}</strong>
         {{ snapshot?.state === 'Stale' ? 'The last refresh failed; the published data may be out of date.' : 'You are viewing the previously published data.' }}
-        <button type="button" class="text-button" (click)="loadOverview()">Check again ↗</button>
+        <button type="button" class="text-button" (click)="state.loadOverview()">Check again ↗</button>
       </div>
     }
     @if (overviewError) {
-      <div class="notice error-notice" role="alert">{{ overviewError }} <button type="button" class="text-button" (click)="loadOverview()">Try again ↻</button></div>
+      <div class="notice error-notice" role="alert">{{ overviewError }} <button type="button" class="text-button" (click)="state.loadOverview()">Try again ↻</button></div>
     }
     @if (!overview && (overviewLoading || snapshot?.state === 'Importing')) {
       <div class="notice" role="status"><span class="spinner"></span> {{ snapshot?.state === 'Importing' ? 'Importing the first snapshot. This may take a little while; we’ll check again automatically.' : 'Loading the FY2027 overview…' }}</div>
@@ -95,7 +111,7 @@
         <div class="section-heading detail-heading" id="project-details"><div><p class="section-kicker">PROJECT SOURCE ROW</p><h2 id="projects-title">The details<span class="accent-period">.</span></h2></div><p>Source row IDs belong to a snapshot and may change after a refresh.</p></div>
         @if (unverifiedSuggestion) { <p class="notice warning-notice">Unverified suggestion</p> }
         @if (detailLoading) { <div class="state-panel" role="status"><span class="spinner"></span> Loading project details…</div> }
-        @if (detailError) { <div class="state-panel error-state" role="alert"><strong>Project unavailable</strong><p>{{ detailError }}</p><button class="outline-button" type="button" (click)="loadDetail()">Try again ↻</button></div> }
+        @if (detailError) { <div class="state-panel error-state" role="alert"><strong>Project unavailable</strong><p>{{ detailError }}</p><button class="outline-button" type="button" (click)="state.loadDetail()">Try again ↻</button></div> }
         @if (detail; as item) {
           <article class="detail-card">
             <div class="detail-label"><span>FY2027 / BICAM</span><span>ROW {{ item.project.id }}</span></div>
@@ -132,7 +148,7 @@
         </form>
         <div class="results-heading"><span>{{ query ? 'RESULTS FOR “' + query + '”' : 'ALL PROJECT ROWS' }}</span><span>FY2027 BICAM <span class="results-dot">●</span></span></div>
         @if (paginationNotice) { <div class="notice" role="status">{{ paginationNotice }}</div> }
-        @if (listError) { <div class="state-panel error-state" role="alert"><strong>Unable to load project rows</strong><p>{{ listError }}</p><button class="outline-button" type="button" (click)="loadProjects(!!projects.length)">Try again ↻</button></div> }
+        @if (listError) { <div class="state-panel error-state" role="alert"><strong>Unable to load project rows</strong><p>{{ listError }}</p><button class="outline-button" type="button" (click)="state.loadProjects(!!projects.length)">Try again ↻</button></div> }
         @if (listLoading && !projects.length) { <div class="state-panel" role="status"><span class="spinner"></span> Loading project rows…</div> }
         @if (!listLoading && !listError && overview && !projects.length) { <div class="state-panel"><strong>No project rows found.</strong><p>Try a different search term.</p></div> }
         @if (projects.length) {
@@ -146,7 +162,7 @@
               </a>
             }
           </div>
-          @if (nextAfterId) { <div class="load-more"><button class="outline-button" type="button" (click)="loadProjects(true)" [disabled]="listLoading">{{ listLoading ? 'Loading…' : 'Load more project rows' }} <span aria-hidden="true">↓</span></button></div> }
+          @if (nextAfterId) { <div class="load-more"><button class="outline-button" type="button" (click)="state.loadProjects(true)" [disabled]="listLoading">{{ listLoading ? 'Loading…' : 'Load more project rows' }} <span aria-hidden="true">↓</span></button></div> }
         }
       }
     </section>

@@ -53,6 +53,18 @@ Results are not filtered by map bounds, agency or verified-area filters. Use `ne
 
 The previous Nominatim integration and `/map/candidates` endpoint remain available for existing data. The worker now requires `Geocoding:Provider` set to `Nominatim`, `Geocoding:Enabled` set to `true`, and a self-hosted `Geocoding:BaseUrl`; existing configurations without that explicit provider use the offline matcher only. The public OSM Nominatim endpoint must not be used by the bulk worker. Container logs may contain credentials; do not share them. Existing geocode results remain in SQL Server and are not used by the new map layer.
 
+## Bicam architecture and tests
+
+The Bicam controller only binds HTTP parameters and translates domain results to the existing response codes and payloads. `Domain/Bicam` contains snapshot, project, map and gazetteer services, each with its own interface. Validation, snapshot availability, continuation tokens, source-evidence parsing, amount formatting and verified-location eligibility belong to the domain. Local place-name matching also runs in the domain; the BetterGov adapter loads the bundled reference data.
+
+Repository interfaces return materialized domain read models, never EF queries. `Data/Repositories` implements the SQL queries. A scoped `IBicamUnitOfWork` owns these repositories over the same dependency-injected `PeramotoDbContext` and exposes `SaveChangesAsync` for committing tracked changes; the read-only Bicam endpoints do not commit writes. The container owns context disposal. Background import/geocoding workflows and their existing transaction/application-lock behavior are unchanged by this controller refactor. No schema migration is required.
+
+Domain tests substitute repositories and refresh requests without a database or network. Controller tests protect HTTP behavior and interface-only dependencies; SQL tests exercise the concrete repositories, including verified-location filtering and pagination.
+
+```powershell
+dotnet test .\peramoto.Server.Tests\peramoto.Server.Tests.csproj
+```
+
 ## SQL integration test
 
 The server test project includes opt-in SQL Server integration tests. Set `PERAMOTO_SQL_TEST_CONNECTION` in the test runner's environment to a connection string for an instance where the test user may create and delete databases. The tests create uniquely named temporary databases and remove them when finished; they do not use the application database. Without this setting the SQL tests are skipped.

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using peramoto.Server.BetterGov;
-using peramoto.Server.Controllers;
+using peramoto.Server.Domain.Bicam;
 using peramoto.Server.Data;
 
 namespace peramoto.Server.Tests;
@@ -60,15 +60,15 @@ public sealed class LocalGazetteerTests
     public void PlaceNamesEndpointValidatesParametersWithoutRequiringASnapshot()
     {
         using var db = new PeramotoDbContext(new DbContextOptionsBuilder<PeramotoDbContext>().Options);
-        var controller = new BicamController(db, new BicamSyncQueue());
-        var result = (OkObjectResult)controller.GetPlaceNames(Gazetteer, " ba ", 10);
+        var controller = BicamControllerTests.CreateController(db, Gazetteer);
+        var result = (OkObjectResult)controller.GetPlaceNames(" ba ", 10);
         var response = (BicamPlaceNamesDto)result.Value!;
         CollectionAssert.AreEqual(new[] { "Baguio" }, response.Items.ToArray());
-        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(Gazetteer, null));
-        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(Gazetteer, "a"));
-        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(Gazetteer, new string('a', 101)));
-        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(Gazetteer, "ba", 0));
-        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(Gazetteer, "ba", 21));
+        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(null));
+        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames("a"));
+        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames(new string('a', 101)));
+        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames("ba", 0));
+        Assert.IsInstanceOfType<BadRequestObjectResult>(controller.GetPlaceNames("ba", 21));
     }
 
     [TestMethod]

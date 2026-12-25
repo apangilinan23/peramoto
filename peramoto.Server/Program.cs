@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using peramoto.Server.BetterGov;
 using peramoto.Server.Data;
+using peramoto.Server.Data.Repositories;
+using peramoto.Server.Domain.Bicam;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,8 +21,14 @@ builder.Services.AddHttpClient<BicamDataService>(client =>
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<BicamImportService>();
 builder.Services.AddSingleton<BicamSyncQueue>();
+builder.Services.AddSingleton<IBicamSyncRequest>(sp => sp.GetRequiredService<BicamSyncQueue>());
+builder.Services.AddScoped<IBicamUnitOfWork, BicamUnitOfWork>();
+builder.Services.AddScoped<IBicamSnapshotService, BicamSnapshotService>();
+builder.Services.AddScoped<IBicamProjectService, BicamProjectService>();
+builder.Services.AddScoped<IBicamMapService, BicamMapService>();
+builder.Services.AddScoped<IBicamGazetteerService, BicamGazetteerService>();
 builder.Services.AddHostedService<BicamSyncWorker>();
-builder.Services.AddSingleton(sp => new LocalGazetteer(sp.GetRequiredService<IWebHostEnvironment>()));
+builder.Services.AddSingleton<ILocalGazetteer>(sp => new LocalGazetteer(sp.GetRequiredService<IWebHostEnvironment>()));
 var geocodingEnabled = builder.Configuration.GetValue<bool>("Geocoding:Enabled") &&
     string.Equals(builder.Configuration["Geocoding:Provider"], "Nominatim", StringComparison.OrdinalIgnoreCase);
 if (geocodingEnabled)

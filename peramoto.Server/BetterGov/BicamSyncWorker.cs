@@ -1,8 +1,9 @@
 using System.Threading.Channels;
+using peramoto.Server.Domain.Bicam;
 
 namespace peramoto.Server.BetterGov;
 
-public sealed class BicamSyncQueue
+public sealed class BicamSyncQueue : IBicamSyncRequest
 {
     private readonly Channel<bool> requests = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {

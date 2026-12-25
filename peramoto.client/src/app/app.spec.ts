@@ -48,33 +48,55 @@ describe('Bicam frontend', () => {
   it('polls an importing snapshot and loads projects once it is published', fakeAsync(() => {
     fixture.detectChanges();
     http.expectOne('/api/v1/bicam/2027').flush('{"batchId":null,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Importing"}', { status: 202, statusText: 'Accepted' });
-    expect(component.snapshot?.state).toBe('Importing');
+    expect(component.state.snapshot?.state).toBe('Importing');
     tick(5000);
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush(JSON.stringify({ snapshot, items: [], nextAfterId: null }));
-    expect(component.overview?.sourceResponse.data.title).toBe('FY2027 Bicam');
+    expect(component.state.overview?.sourceResponse.data.title).toBe('FY2027 Bicam');
+  }));
+
+  it('cancels the previous list request when the route query changes', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    const previous = http.expectOne(request => request.url.endsWith('/projects'));
+    component.state.setRoute('clinic', null, null, false);
+    expect(previous.cancelled).toBeTrue();
+    const current = http.expectOne(request => request.url.endsWith('/projects') && request.params.get('q') === 'clinic');
+    current.flush(JSON.stringify({ snapshot, items: [], nextAfterId: null }));
+    expect(component.state.listLoading).toBeFalse();
+  });
+
+  it('stops polling when the component and its page service are destroyed', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(
+      '{"batchId":null,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Importing"}',
+      { status: 202, statusText: 'Accepted' }
+    );
+    fixture.destroy();
+    tick(5000);
+    expect(http.match('/api/v1/bicam/2027').length).toBe(0);
   }));
 
   it('shows an unavailable state and retries the overview', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/bicam/2027').flush('unavailable', { status: 503, statusText: 'Service Unavailable' });
-    expect(component.snapshot?.state).toBe('Unavailable');
-    expect(component.overviewError).toContain('unavailable');
-    component.loadOverview();
+    expect(component.state.snapshot?.state).toBe('Unavailable');
+    expect(component.state.overviewError).toContain('unavailable');
+    component.state.loadOverview();
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Stale"},"items":[],"nextAfterId":null}');
-    expect(component.snapshot?.state).toBe('Stale');
+    expect(component.state.snapshot?.state).toBe('Stale');
   });
 
   it('preserves search and exact snapshot ID for pagination and restarts after a conflict', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
-    component.query = 'clinic';
-    component.loadProjects();
+    component.state.query = 'clinic';
+    component.state.loadProjects();
     http.expectOne(request => request.url.endsWith('/projects') && request.params.get('q') === 'clinic')
       .flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[' + JSON.stringify(project) + '],"nextAfterId":"10"}');
-    component.loadProjects(true);
+    component.state.loadProjects(true);
     const next = http.expectOne(request => request.params.get('afterId') === '10');
     expect(next.request.params.get('batchId')).toBe('9007199254740993');
     expect(next.request.params.get('q')).toBe('clinic');
@@ -82,18 +104,18 @@ describe('Bicam frontend', () => {
     const restarted = http.expectOne(request => request.url.endsWith('/projects') && !request.params.has('afterId'));
     expect(restarted.request.params.get('q')).toBe('clinic');
     restarted.flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
-    expect(component.paginationNotice).toContain('changed');
-    expect(component.projects.length).toBe(0);
+    expect(component.state.paginationNotice).toContain('changed');
+    expect(component.state.projects.length).toBe(0);
   });
 
   it('explains that a missing detail row may belong to an older snapshot', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
-    component.projectId = '10';
-    component.loadDetail();
+    component.state.projectId = '10';
+    component.state.loadDetail();
     http.expectOne('/api/v1/bicam/2027/projects/10').flush('', { status: 404, statusText: 'Not Found' });
-    expect(component.detailError).toContain('IDs can change');
+    expect(component.state.detailError).toContain('IDs can change');
   });
 
   it('renders freshness, exact zero and unknown values in project rows', () => {
@@ -118,14 +140,14 @@ describe('Bicam frontend', () => {
     http.expectOne(request => request.url.endsWith('/projects')).flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
     );
-    component.projectId = '10';
-    component.loadDetail();
+    component.state.projectId = '10';
+    component.state.loadDetail();
     http.expectOne('/api/v1/bicam/2027/projects/10').flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"project":' +
       JSON.stringify(project) + ',"sourceRecord":{"bicam_php":9007199254740993.25,"headings":["Technical heading"]}}'
     );
     fixture.detectChanges();
-    expect(component.detail?.sourceRecord['bicam_php']).toBe('9007199254740993.25');
+    expect(component.state.detail?.sourceRecord['bicam_php']).toBe('9007199254740993.25');
     expect(fixture.nativeElement.textContent).toContain('Clinic');
     expect(fixture.nativeElement.textContent).not.toContain('View available source fields');
     expect(fixture.nativeElement.textContent).not.toContain('9007199254740993.25');
@@ -142,8 +164,8 @@ describe('Bicam frontend', () => {
     http.expectOne(request => request.url.endsWith('/projects')).flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
     );
-    component.projectId = '10';
-    component.loadDetail();
+    component.state.projectId = '10';
+    component.state.loadDetail();
     http.expectOne('/api/v1/bicam/2027/projects/10').flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"project":' +
       JSON.stringify(project) + ',"sourceRecord":{"agency":"Agriculture","region":"Region I","headings":["Farm-to-market roads"],' +
@@ -198,8 +220,8 @@ describe('Bicam frontend', () => {
     }));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Unverified suggestion');
-    expect(component.detailError).toContain('snapshot changed');
-    expect(component.detail).toBeNull();
+    expect(component.state.detailError).toContain('snapshot changed');
+    expect(component.state.detail).toBeNull();
   }));
 
   it('navigates from the Bicam header to the project list and scrolls there', fakeAsync(() => {
@@ -208,7 +230,7 @@ describe('Bicam frontend', () => {
     http.expectOne(request => request.url.endsWith('/projects')).flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
     );
-    component.query = 'clinic';
+    component.state.query = 'clinic';
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     const scroll = spyOn(TestBed.inject(ViewportScroller), 'scrollToAnchor');
     const link: HTMLAnchorElement = fixture.nativeElement.querySelector('.nav-active');
