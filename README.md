@@ -11,6 +11,8 @@ dotnet ef database update --project .\peramoto.Server\peramoto.Server.csproj --s
 
 EF Core tooling also uses this environment variable when generating migrations or SQL scripts. The application reads the `Peramoto` connection string from ASP.NET Core configuration, including this environment variable. The database user needs appropriate permissions to create or update the target database. The `UseSingularTableNames` migration renames existing tables; apply pending migrations manually and back up the database first.
 
+Published builds exclude `appsettings.Development.json`; configure the production connection string through the hosting environment rather than publishing local settings.
+
 ## Data integrity boundaries
 
 The schema stores source observations and versioned budget facts separately from project identities. A known zero amount is distinct from an absent or unknown amount. Budget version `Reading` is required; use an empty string when the source has no reading. Never sum parent and child facts or duplicate an allocation across shared agencies or locations.
