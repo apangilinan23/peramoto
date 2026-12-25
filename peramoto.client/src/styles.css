@@ -1,16 +1,16 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: #f7f7ef; color: #172f25; font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: #f9fafc; color: #102d5c; font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid #e6a73c; outline-offset: 3px; }
-::selection { background: #c9e78d; color: #11392a; }
+::selection { background: #fcd116; color: #102d5c; }
 .project-map-marker { border: 0; background: transparent; }
-.project-map-marker span { display: block; width: 22px; height: 22px; border: 3px solid white; border-radius: 50%; background: #245c3b; box-shadow: 0 1px 5px #183b2c88; }
+.project-map-marker span { display: block; width: 22px; height: 22px; border: 3px solid white; border-radius: 50%; background: #0038a8; box-shadow: 0 1px 5px #102d5c88; }
 .candidate-map-marker { border: 0; background: transparent; }
-.candidate-map-marker span { display: block; width: 20px; height: 20px; margin: 2px; border: 3px solid white; background: #a45b19; transform: rotate(45deg); box-shadow: 0 1px 5px #55320c88; }
-.leaflet-popup-content { color: #173b2b; overflow-wrap: anywhere; }
+.candidate-map-marker span { display: block; width: 20px; height: 20px; margin: 2px; border: 3px solid white; background: #a52333; transform: rotate(45deg); box-shadow: 0 1px 5px #67232d88; }
+.leaflet-popup-content { color: #102d5c; overflow-wrap: anywhere; }
 .leaflet-popup-content p { margin: 8px 0; }
-.map-popup-label { display: block; color: #8a501b; font-size: 11px; font-weight: bold; margin-bottom: 6px; }
-.map-popup-action { border: 0; padding: 8px 11px; background: #173e2d; color: #fff; font-size: 12px; font-weight: bold; }
+.map-popup-label { display: block; color: #a52333; font-size: 11px; font-weight: bold; margin-bottom: 6px; }
+.map-popup-action { border: 0; padding: 8px 11px; background: #0038a8; color: #fff; font-size: 12px; font-weight: bold; }
