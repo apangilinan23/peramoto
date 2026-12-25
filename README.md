@@ -1,5 +1,7 @@
 # PERA MO 'TO
 
+## No fancy architecture implemented
+
 ## Database setup
 
 The server uses EF Core migrations with SQL Server. No migration runs automatically at startup. Set a connection string for the intended database in your local environment (do not commit credentials), then apply the migration manually from the repository root:
