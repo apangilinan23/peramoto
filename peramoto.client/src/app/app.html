@@ -101,12 +101,25 @@
             <div class="detail-label"><span>FY2027 / BICAM</span><span>ROW {{ item.project.id }}</span></div>
             <h3>{{ item.project.title }}</h3>
             <div class="detail-amount"><span class="mini-label">REPORTED BICAM AMOUNT</span><strong>{{ formatAmount(item.project.amountPhp) }}</strong><small>Amount state: {{ item.project.amountState }}</small></div>
-            <div class="detail-meta"><div><span class="mini-label">SOURCE RECORD ID</span><strong>{{ item.project.sourceRecordId || 'Not available' }}</strong></div><div><span class="mini-label">SOURCE LOCATION</span><strong>{{ item.project.sourceRecordLocator }}</strong></div><div><span class="mini-label">SOURCE REQUEST</span><strong>{{ item.project.sourceRequestUri }}</strong></div></div>
+            @if (sourceDetails; as source) {
+              <div class="project-source-details">
+                @if (source.agency) { <div><span class="mini-label">AGENCY AS REPORTED</span><strong>{{ source.agency }}</strong></div> }
+                @if (source.region) { <div><span class="mini-label">REGION AS REPORTED</span><strong>{{ source.region }}</strong></div> }
+                @if (source.status) { <div><span class="mini-label">SOURCE STATUS</span><strong>{{ source.status }}</strong></div> }
+                @if (source.senateStatus) { <div><span class="mini-label">SENATE STATUS</span><strong>{{ source.senateStatus }}</strong></div> }
+                @if (source.bicamMove) { <div><span class="mini-label">BICAM MOVE</span><strong>{{ source.bicamMove }}</strong></div> }
+                @if (source.documents.length) {
+                  <div class="source-documents"><span class="mini-label">SOURCE DOCUMENTS</span>
+                    @for (document of source.documents; track document.label) { <a [href]="document.url" target="_blank" rel="noopener noreferrer">{{ document.label }} document ↗</a> }
+                  </div>
+                }
+                @if (!source.agency && !source.region && !source.status && !source.senateStatus && !source.bicamMove && !source.documents.length) {
+                  <p>No additional details were provided in this source row.</p>
+                }
+              </div>
+            }
+            <div class="detail-meta"><div><span class="mini-label">SOURCE REQUEST</span><strong>{{ item.project.sourceRequestUri }}</strong></div></div>
             <p class="detail-caveat">This is a source row, not a verified project identity or implementation status. Amounts are allocations, not spending.</p>
-            <details><summary>View available source fields <span>+</span></summary>
-              <p>Values are shown as supplied by the source. Numeric values are preserved as text.</p>
-              <dl class="source-fields">@for (field of sourceFields(item.sourceRecord); track field.key) { <div><dt>{{ field.key }}</dt><dd>{{ field.value }}</dd></div> }</dl>
-            </details>
           </article>
         }
       } @else {

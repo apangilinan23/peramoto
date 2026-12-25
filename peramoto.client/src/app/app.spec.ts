@@ -5,7 +5,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { App } from './app';
-import { formatAmount, parsePreservingNumbers, sourceFields } from './bicam-api';
+import { formatAmount, parsePreservingNumbers } from './bicam-api';
 
 const snapshot = { batchId: '9007199254740993', publishedAtUtc: null, lastCheckedAtUtc: null, state: 'Available' };
 const overview = '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"attribution":"BetterGov.PH (independent provider)","sourceResponse":{"meta":{},"data":{"title":"FY2027 Bicam"}}}';
@@ -39,7 +39,7 @@ describe('Bicam frontend', () => {
     expect(raw['number']).toBe('9007199254740993');
     expect(raw['decimal']).toBe('123456789012345.67');
     expect(raw['quoted']).toBe('123 "4"');
-    expect(sourceFields(raw).find(field => field.key === 'nested')?.value).toContain('1e30');
+    expect(raw['nested']).toEqual(['0', '1e30']);
     expect(formatAmount('123456789012345.67')).toBe('₱123,456,789,012,345.67');
     expect(formatAmount('0.00')).toBe('₱0.00');
     expect(formatAmount(null)).toBe('Not available');
@@ -112,7 +112,7 @@ describe('Bicam frontend', () => {
     expect(text).toContain('Unknown amount');
   });
 
-  it('renders project detail source numbers without losing precision', () => {
+  it('hides source metadata and raw fields while preserving source data', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush(
@@ -122,11 +122,50 @@ describe('Bicam frontend', () => {
     component.loadDetail();
     http.expectOne('/api/v1/bicam/2027/projects/10').flush(
       '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"project":' +
-      JSON.stringify(project) + ',"sourceRecord":{"bicam_php":9007199254740993.25}}'
+      JSON.stringify(project) + ',"sourceRecord":{"bicam_php":9007199254740993.25,"headings":["Technical heading"]}}'
     );
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('9007199254740993.25');
+    expect(component.detail?.sourceRecord['bicam_php']).toBe('9007199254740993.25');
     expect(fixture.nativeElement.textContent).toContain('Clinic');
+    expect(fixture.nativeElement.textContent).not.toContain('View available source fields');
+    expect(fixture.nativeElement.textContent).not.toContain('9007199254740993.25');
+    expect(fixture.nativeElement.textContent).toContain('No additional details were provided in this source row.');
+    const metadata = fixture.nativeElement.querySelector('.detail-meta').textContent;
+    expect(metadata).toContain(project.sourceRequestUri);
+    expect(metadata).not.toContain(project.sourceRecordId);
+    expect(metadata).not.toContain(project.sourceRecordLocator);
+  });
+
+  it('shows available source details without displaying other allocations or linking unsafe URLs', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    component.projectId = '10';
+    component.loadDetail();
+    http.expectOne('/api/v1/bicam/2027/projects/10').flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"project":' +
+      JSON.stringify(project) + ',"sourceRecord":{"agency":"Agriculture","region":"Region I","headings":["Farm-to-market roads"],' +
+      '"house_php":5000000,"nep_php":9007199254740993.25,"senate_php":0,"senate_status_label":"Removed",' +
+      '"bicam_move_label":"Restored","pdf_pages":{"house":"https://example.test/house#page=1","senate":"javascript:alert(1)"}}}'
+    );
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('.project-source-details').textContent as string;
+    expect(text).not.toContain('Farm-to-market roads');
+    expect(text).not.toContain('SOURCE HEADINGS');
+    expect(text).toContain('Agriculture');
+    expect(text).toContain('Region I');
+    expect(text).toContain('Removed');
+    expect(text).toContain('Restored');
+    expect(text).not.toContain('NEP ALLOCATION');
+    expect(text).not.toContain('HOUSE ALLOCATION');
+    expect(text).not.toContain('SENATE ALLOCATION');
+    expect(text).not.toContain('₱9,007,199,254,740,993.25');
+    expect(text).not.toContain('₱5,000,000');
+    const links = fixture.nativeElement.querySelectorAll('.source-documents a') as NodeListOf<HTMLAnchorElement>;
+    expect(links.length).toBe(1);
+    expect(links[0].href).toBe('https://example.test/house#page=1');
   });
 
   it('scrolls to the details heading after the requested row renders', fakeAsync(() => {

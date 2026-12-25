@@ -5,8 +5,39 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
   BicamApi, BicamOverview, BicamProject, BicamProjectDetail, BicamSnapshot,
-  formatAmount, sourceFields
+  formatAmount
 } from './bicam-api';
+
+interface ProjectSourceDetails {
+  agency: string | null;
+  region: string | null;
+  status: string | null;
+  senateStatus: string | null;
+  bicamMove: string | null;
+  documents: { label: string; url: string }[];
+}
+
+function projectSourceDetails(record: Record<string, unknown>): ProjectSourceDetails {
+  const text = (value: unknown): string | null =>
+    typeof value === 'string' && value.trim() ? value.trim() : null;
+  const pages = record['pdf_pages'];
+  const documents = pages && typeof pages === 'object' && !Array.isArray(pages)
+    ? Object.entries(pages).flatMap(([key, value]) => {
+        const label = [
+          { key: 'nep', label: 'NEP' }, { key: 'house', label: 'House' },
+          { key: 'senate', label: 'Senate' }, { key: 'bicam', label: 'Bicam' }
+        ].find(stage => stage.key === key)?.label;
+        const url = text(value);
+        if (!label || !url || !URL.canParse(url) || !['https:', 'http:'].includes(new URL(url).protocol)) return [];
+        return [{ label, url }];
+      })
+    : [];
+  return {
+    agency: text(record['agency']), region: text(record['region']), status: text(record['status']),
+    senateStatus: text(record['senate_status_label']), bicamMove: text(record['bicam_move_label']),
+    documents
+  };
+}
 
 @Component({
   selector: 'app-root',
@@ -19,6 +50,7 @@ export class App implements OnInit, OnDestroy {
   snapshot: BicamSnapshot | null = null;
   projects: BicamProject[] = [];
   detail: BicamProjectDetail | null = null;
+  sourceDetails: ProjectSourceDetails | null = null;
   query = '';
   projectId: string | null = null;
   detailBatchId: string | null = null;
@@ -33,7 +65,6 @@ export class App implements OnInit, OnDestroy {
   detailError = '';
   paginationNotice = '';
   readonly formatAmount = formatAmount;
-  readonly sourceFields = sourceFields;
   private routeSubscription?: Subscription;
   private overviewRequest?: Subscription;
   private listRequest?: Subscription;
@@ -222,6 +253,7 @@ export class App implements OnInit, OnDestroy {
           return;
         }
         this.detail = detail;
+        this.sourceDetails = projectSourceDetails(detail.sourceRecord);
         this.snapshot = this.detail.snapshot;
         this.scrollToDetailAfterRender();
         if (this.overview?.snapshot.batchId !== this.detail.snapshot.batchId) this.loadOverview();

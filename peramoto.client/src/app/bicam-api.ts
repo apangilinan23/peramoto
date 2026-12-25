@@ -163,13 +163,6 @@ export function formatAmount(amount: string | null): string {
   return `₱${match[1]}${match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${match[3] ?? ''}`;
 }
 
-export function sourceFields(record: Record<string, unknown>): { key: string; value: string }[] {
-  return Object.entries(record).map(([key, value]) => ({
-    key,
-    value: value === null ? 'Not available' : typeof value === 'string' ? value : JSON.stringify(value)
-  }));
-}
-
 @Injectable({ providedIn: 'root' })
 export class BicamApi {
   private readonly base = '/api/v1/bicam/2027';

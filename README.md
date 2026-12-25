@@ -26,6 +26,8 @@ Start the server with `ConnectionStrings__Peramoto` configured. The first reques
 - For the next page, send `afterId` from `nextAfterId` and `batchId` from `snapshot.batchId` with the same search. If the published batch changed, the API returns HTTP 409; restart pagination.
 - `GET /api/v1/bicam/2027/projects/{id}`: one source row, including its available version amounts and document links. These IDs identify rows in a snapshot, not confirmed cross-version project identities, and may change after a new import.
 
+The project detail view shows the reported Bicam amount and any available agency, region, status labels and document links. Source headings and NEP, House and Senate allocations are not displayed. It does not infer a program from a parent row or infer legislative actions from missing amounts.
+
 Amounts in project DTOs are decimal strings in PHP to avoid JavaScript precision loss. Zero is not the same as an unknown amount. BetterGov is an independent provider; retain its notice and source links. Its Bicam report is not necessarily the enacted GAA.
 
 The importer uses a SQL Server application lock, stores source responses and fingerprints, checks department pagination and parent cycles, stages versioned facts, and atomically switches the published batch. It checks freshness at most every 30 minutes after success or five minutes after failure, and performs a full sweep at least every 24 hours when requested. An unchanged overview or changes sequence does not prove every source page is unchanged. The provider does not guarantee a dataset-wide snapshot token, so even a validated sweep cannot prove all pages came from one upstream revision.
