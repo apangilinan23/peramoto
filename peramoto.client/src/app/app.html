@@ -2,11 +2,24 @@
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" routerLink="/" [queryParams]="{}" aria-label="Pera Mo 'To home">
-      <span class="brand-mark" aria-hidden="true">P<span>.</span></span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 60 30" width="29" height="15">
+          <path fill="#0038a8" d="M0 0h60v15H0z"/><path fill="#ce1126" d="M0 15h60v15H0z"/>
+          <path fill="#fff" d="M0 0v30l26-15z"/>
+          <g fill="#fcd116">
+            <circle cx="8" cy="15" r="2.1"/>
+            <path d="M7.6 10h.8l.3 2.4H7.3zm0 7.6h.8L8.4 20h-.8zM3 14.6h2.4v.8H3zm7.6 0H13v.8h-2.4z"/>
+            <path d="M7.6 10h.8l.3 2.4H7.3zm0 7.6h.8L8.4 20h-.8zM3 14.6h2.4v.8H3zm7.6 0H13v.8h-2.4z" transform="rotate(45 8 15)"/>
+            <path d="M0-1.6l.45 1.08 1.17.1-.9.76.28 1.15L0 .88l-1 .61.28-1.15-.9-.76 1.17-.1z" transform="translate(3 3.6)"/>
+            <path d="M0-1.6l.45 1.08 1.17.1-.9.76.28 1.15L0 .88l-1 .61.28-1.15-.9-.76 1.17-.1z" transform="translate(3 26.4)"/>
+            <path d="M0-1.6l.45 1.08 1.17.1-.9.76.28 1.15L0 .88l-1 .61.28-1.15-.9-.76 1.17-.1z" transform="translate(21 15)"/>
+          </g>
+        </svg>
+      </span>
       <span>PERA MO <i>’TO</i><small>PUBLIC MONEY, PUBLIC KNOWLEDGE</small></span>
     </a>
     <nav aria-label="Main navigation">
-      <a class="nav-active" routerLink="/" [queryParams]="{}">FY2027 Bicam <span>↗</span></a>
+      <a class="nav-active" href="#projects" (click)="showProjectList($event)">FY2027 Bicam <span>↗</span></a>
       <a class="map-nav" href="#project-map">Project map <span>↘</span></a>
     </nav>
     <span class="header-note">AN INDEPENDENT VIEW <span>✳</span></span>
@@ -79,7 +92,8 @@
       <div class="section-topline"><span>THE DETAILS MATTER</span><span>02 / EXPLORE THE DATA</span></div>
       @if (projectId) {
         <a class="back-link" routerLink="/" [queryParams]="{ q: query || null }">← Back to project rows</a>
-        <div class="section-heading detail-heading"><div><p class="section-kicker">PROJECT SOURCE ROW</p><h2 id="projects-title">The details<span class="accent-period">.</span></h2></div><p>Source row IDs belong to a snapshot and may change after a refresh.</p></div>
+        <div class="section-heading detail-heading" id="project-details"><div><p class="section-kicker">PROJECT SOURCE ROW</p><h2 id="projects-title">The details<span class="accent-period">.</span></h2></div><p>Source row IDs belong to a snapshot and may change after a refresh.</p></div>
+        @if (unverifiedSuggestion) { <p class="notice warning-notice">Unverified suggestion</p> }
         @if (detailLoading) { <div class="state-panel" role="status"><span class="spinner"></span> Loading project details…</div> }
         @if (detailError) { <div class="state-panel error-state" role="alert"><strong>Project unavailable</strong><p>{{ detailError }}</p><button class="outline-button" type="button" (click)="loadDetail()">Try again ↻</button></div> }
         @if (detail; as item) {
@@ -111,7 +125,7 @@
         @if (projects.length) {
           <div class="project-list">
             @for (project of projects; track project.id) {
-              <a class="project-row" routerLink="/" [queryParams]="{ q: query || null, project: project.id }">
+              <a class="project-row" routerLink="/" [queryParams]="{ q: query || null, project: project.id }" fragment="project-details">
                 <span class="row-index">{{ $index + 1 < 10 ? '0' : '' }}{{ $index + 1 }}</span>
                 <span class="row-title"><small>PROJECT SOURCE ROW</small><strong>{{ project.title }}</strong><span>View source details ↗</span></span>
                 <span class="row-amount"><small>REPORTED AMOUNT</small><strong>{{ formatAmount(project.amountPhp) }}</strong><span>{{ project.amountState }}</span></span>
@@ -124,7 +138,7 @@
       }
     </section>
 
-    <section class="availability"><div><p class="section-kicker">A NOTE ON THE DATA</p><h2>More context.<br><em>Not more guesswork.</em></h2></div><p>The map includes only verified exact locations linked to confirmed project identities. Geographic allocation totals and implementation statuses aren’t available. We won’t fill in the blanks with assumptions.</p><span aria-hidden="true">✳</span></section>
+    <section class="availability"><div><p class="section-kicker">A NOTE ON THE DATA</p><h2>More context.<br><em>Not more guesswork.</em></h2></div><p>The map separates verified project locations from unverified place-name matches. Suggested markers identify administrative areas, not project sites. Geographic allocation totals and implementation statuses aren’t available.</p><span aria-hidden="true">✳</span></section>
   </div>
 </main>
-<footer><div class="footer-inner"><div><div class="footer-brand">PERA MO <i>’TO</i><span>.</span></div><p>Hindi pera nila. Pera mo.</p></div><div><strong>PUBLIC MONEY, PUBLIC KNOWLEDGE.</strong><p>FY2027 Bicam data from BetterGov.PH,<br>an independent provider.</p></div><a href="#main">BACK TO TOP ↑</a></div><div class="footer-bottom"><span>BUILT FOR THE CURIOUS FILIPINO</span><span>THE DATA TELLS A STORY. KEEP ASKING QUESTIONS.</span></div></footer>
+<footer><div class="footer-inner"><div><div class="footer-brand">PERA MO <i>’TO</i><span>.</span></div><p>Hindi pera nila. Pera mo.</p></div><div><strong>PUBLIC MONEY, PUBLIC KNOWLEDGE.</strong><p>FY2027 Bicam data from BetterGov.PH,<br>an independent provider.</p></div><a href="#main">BACK TO TOP ↑</a></div><div class="footer-bottom"><span>BUILT FOR THE CURIOUS FILIPINO</span><span>THE DATA TELLS A STORY. KEEP ASKING QUESTIONS.</span><span>Made by <a href="https://github.com/apangilinan23" target="_blank" rel="noopener noreferrer">andyP on GitHub ↗</a></span></div></footer>

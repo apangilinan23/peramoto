@@ -20,7 +20,9 @@ builder.Services.AddHttpClient<BicamDataService>(client =>
 builder.Services.AddScoped<BicamImportService>();
 builder.Services.AddSingleton<BicamSyncQueue>();
 builder.Services.AddHostedService<BicamSyncWorker>();
-var geocodingEnabled = builder.Configuration.GetValue<bool>("Geocoding:Enabled");
+builder.Services.AddSingleton(sp => new LocalGazetteer(sp.GetRequiredService<IWebHostEnvironment>()));
+var geocodingEnabled = builder.Configuration.GetValue<bool>("Geocoding:Enabled") &&
+    string.Equals(builder.Configuration["Geocoding:Provider"], "Nominatim", StringComparison.OrdinalIgnoreCase);
 if (geocodingEnabled)
 {
     var geocodingBaseAddress = NominatimClient.ValidateBaseAddress(builder.Configuration["Geocoding:BaseUrl"]);
@@ -40,7 +42,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
-if (!geocodingEnabled) app.Logger.LogInformation("Bicam geocoding is disabled; configure a self-hosted Nominatim instance to enable it.");
+if (!geocodingEnabled) app.Logger.LogInformation("Using local gazetteer suggestions; Nominatim geocoding is disabled.");
 
 app.UseDefaultFiles();
 app.MapStaticAssets();

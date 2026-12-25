@@ -1,6 +1,8 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { ViewportScroller } from '@angular/common';
 import { Component } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { App } from './app';
 import { formatAmount, parsePreservingNumbers, sourceFields } from './bicam-api';
@@ -126,4 +128,68 @@ describe('Bicam frontend', () => {
     expect(fixture.nativeElement.textContent).toContain('9007199254740993.25');
     expect(fixture.nativeElement.textContent).toContain('Clinic');
   });
+
+  it('scrolls to the details heading after the requested row renders', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    const scroll = spyOn(TestBed.inject(ViewportScroller), 'scrollToAnchor');
+    void TestBed.inject(Router).navigateByUrl('/?project=10&batchId=9007199254740993#project-details');
+    tick();
+    http.expectOne('/api/v1/bicam/2027/projects/10').flush(JSON.stringify({ snapshot, project, sourceRecord: {} }));
+    fixture.detectChanges();
+    tick();
+    expect(fixture.nativeElement.querySelector('#project-details').textContent).toContain('The details');
+    expect(fixture.nativeElement.querySelector('.detail-card').textContent).toContain('Clinic');
+    expect(scroll).toHaveBeenCalledWith('project-details');
+  }));
+
+  it('labels map suggestions and refuses a detail from a different snapshot', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    void TestBed.inject(Router).navigateByUrl('/?project=10&batchId=9007199254740993&from=unverified');
+    tick();
+    http.expectOne('/api/v1/bicam/2027/projects/10').flush(JSON.stringify({
+      snapshot: { ...snapshot, batchId: '9007199254740994' }, project, sourceRecord: {}
+    }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Unverified suggestion');
+    expect(component.detailError).toContain('snapshot changed');
+    expect(component.detail).toBeNull();
+  }));
+
+  it('navigates from the Bicam header to the project list and scrolls there', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    component.query = 'clinic';
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const scroll = spyOn(TestBed.inject(ViewportScroller), 'scrollToAnchor');
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('.nav-active');
+    link.click();
+    expect(navigate).toHaveBeenCalledWith(['/'], { queryParams: { q: 'clinic' }, fragment: 'projects' });
+    tick();
+    expect(scroll).toHaveBeenCalledWith('projects');
+  }));
+
+  it('still scrolls when the Bicam list is already selected', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(false);
+    const scroll = spyOn(TestBed.inject(ViewportScroller), 'scrollToAnchor');
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('.nav-active');
+    link.click();
+    tick();
+    expect(scroll).toHaveBeenCalledWith('projects');
+  }));
 });

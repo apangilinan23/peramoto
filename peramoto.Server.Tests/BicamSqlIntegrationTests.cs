@@ -149,6 +149,17 @@ public sealed class BicamSqlIntegrationTests
             candidateQuery.BatchId = batchId + 1;
             Assert.IsInstanceOfType<ConflictObjectResult>(await controller.GetMapCandidates(candidateQuery, CancellationToken.None));
 
+            var gazetteer = new LocalGazetteer(new[] { new GazetteerPlace("1", "Hospital", "city", null, "Test", 14, 121) });
+            var suggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(gazetteer, null, batchId, 1, "Hospital")).Value!;
+            Assert.AreEqual(1, suggestions.Items.Count);
+            Assert.AreEqual("Hospital", suggestions.Items[0].Places.Single().Name);
+            Assert.IsNotNull(suggestions.NextAfterId);
+            var nextSuggestions = (BicamGazetteerSuggestionsDto)((OkObjectResult)await controller.GetGazetteerSuggestions(gazetteer, long.Parse(suggestions.NextAfterId), batchId, 1, "Hospital")).Value!;
+            Assert.AreEqual(1, nextSuggestions.Items.Count);
+            Assert.AreNotEqual(suggestions.Items[0].Id, nextSuggestions.Items[0].Id);
+            Assert.IsNull(nextSuggestions.NextAfterId);
+            Assert.IsInstanceOfType<ConflictObjectResult>(await controller.GetGazetteerSuggestions(gazetteer, null, batchId + 1, 1, "Hospital"));
+
             var fact = await db.BudgetFacts.SingleAsync(x => x.Id == long.Parse(page.Items[0].Id));
             var project = new Project { CanonicalName = "Example", IdentityStatus = "Confirmed" };
             var region = new GeographicArea { Name = "Example region", AreaType = "Region" };

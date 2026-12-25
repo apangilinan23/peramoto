@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ViewportScroller } from '@angular/common';
+import { afterNextRender, Component, Injector, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
@@ -20,6 +21,8 @@ export class App implements OnInit, OnDestroy {
   detail: BicamProjectDetail | null = null;
   query = '';
   projectId: string | null = null;
+  detailBatchId: string | null = null;
+  unverifiedSuggestion = false;
   nextAfterId: string | null = null;
   listBatchId: string | null = null;
   overviewLoading = true;
@@ -38,16 +41,20 @@ export class App implements OnInit, OnDestroy {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private listLoaded = false;
 
-  constructor(private api: BicamApi, private route: ActivatedRoute, private router: Router) {}
+  constructor(private api: BicamApi, private route: ActivatedRoute, private router: Router, private viewport: ViewportScroller, private injector: Injector) {}
 
   ngOnInit(): void {
     this.routeSubscription = this.route.queryParamMap.subscribe(params => {
       const query = (params.get('q') ?? '').slice(0, 200);
       const projectId = params.get('project');
+      const detailBatchId = projectId ? params.get('batchId') : null;
+      const unverifiedSuggestion = !!projectId && params.get('from') === 'unverified';
       const queryChanged = query !== this.query;
-      const projectChanged = projectId !== this.projectId;
+      const projectChanged = projectId !== this.projectId || detailBatchId !== this.detailBatchId;
       this.query = query;
       this.projectId = projectId;
+      this.detailBatchId = detailBatchId;
+      this.unverifiedSuggestion = unverifiedSuggestion;
       if (queryChanged) {
         this.listRequest?.unsubscribe();
         this.projects = [];
@@ -133,6 +140,14 @@ export class App implements OnInit, OnDestroy {
     void this.router.navigate([], { queryParams: { q: q || null } });
   }
 
+  showProjectList(event: MouseEvent): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void this.router.navigate(['/'], { queryParams: { q: this.query || null }, fragment: 'projects' }).then(navigated => {
+      if (navigated || !this.projectId) this.viewport.scrollToAnchor('projects');
+    });
+  }
+
   loadProjects(append = false): void {
     if (append && (!this.nextAfterId || !this.listBatchId)) return;
     this.listRequest?.unsubscribe();
@@ -185,6 +200,7 @@ export class App implements OnInit, OnDestroy {
   loadDetail(): void {
     if (!this.projectId || !/^[1-9]\d*$/.test(this.projectId)) {
       this.detailError = 'This project link is invalid.';
+      this.scrollToDetailAfterRender();
       return;
     }
     this.detailRequest?.unsubscribe();
@@ -199,8 +215,15 @@ export class App implements OnInit, OnDestroy {
           this.loadOverview();
           return;
         }
-        this.detail = response.body as BicamProjectDetail;
+        const detail = response.body as BicamProjectDetail;
+        if (this.detailBatchId && detail.snapshot.batchId !== this.detailBatchId) {
+          this.detailError = 'The snapshot changed. This map row is no longer available; return to the map for current results.';
+          this.scrollToDetailAfterRender();
+          return;
+        }
+        this.detail = detail;
         this.snapshot = this.detail.snapshot;
+        this.scrollToDetailAfterRender();
         if (this.overview?.snapshot.batchId !== this.detail.snapshot.batchId) this.loadOverview();
       },
       error: (error: HttpErrorResponse) => {
@@ -210,7 +233,18 @@ export class App implements OnInit, OnDestroy {
           : error.status === 503
             ? 'The data source is currently unavailable. Please try again later.'
             : 'We could not load this project. Please try again.';
+        this.scrollToDetailAfterRender();
       }
     });
+  }
+
+  private scrollToDetailAfterRender(): void {
+    if (this.route.snapshot.fragment !== 'project-details') return;
+    const projectId = this.projectId;
+    afterNextRender(() => {
+      if (this.projectId === projectId && this.route.snapshot.fragment === 'project-details') {
+        this.viewport.scrollToAnchor('project-details');
+      }
+    }, { injector: this.injector });
   }
 }

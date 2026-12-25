@@ -1,15 +1,44 @@
 <section class="map-section" id="project-map" aria-labelledby="map-title">
-  <div class="topline"><span>PLACE &amp; PUBLIC MONEY</span><span>VERIFIED LOCATIONS / FY2027</span></div>
+  <div class="topline"><span>PLACE &amp; PUBLIC MONEY</span><span>PROJECT MAP / FY2027</span></div>
   <div class="map-heading">
     <div><p class="kicker">EXPLORE THE MAP</p><h2 id="map-title">A closer look<br><em>across the islands.</em></h2></div>
-    <p>Explore verified, exact locations linked to confirmed project identities. Move or zoom the map to update the results.</p>
+    <p>Explore verified sites and possible administrative place-name matches. Suggestions are not project locations.</p>
   </div>
   <form class="filters" (submit)="$event.preventDefault(); applyFilters(mapSearch.value, mapArea.value, mapAgency.value)">
-    <div class="search-control"><label for="map-search">Search project titles</label><input #mapSearch id="map-search" type="search" maxlength="200" [value]="q" placeholder="e.g. clinic"></div>
+    <div class="search-control">
+      <label for="map-search">Search project titles</label>
+      <input #mapSearch id="map-search" type="search" maxlength="200" [value]="searchText" placeholder="e.g. clinic or Baguio"
+        role="combobox" autocomplete="off" aria-autocomplete="list" aria-controls="map-place-options"
+        [attr.aria-expanded]="placeSearchFocused && placeSuggestions.length > 0"
+        [attr.aria-activedescendant]="activePlaceIndex >= 0 ? 'map-place-' + activePlaceIndex : null"
+        aria-describedby="map-search-help" (input)="onPlaceSearchInput(mapSearch.value)"
+        (focus)="placeSearchFocused = true; onPlaceSearchInput(mapSearch.value)" (blur)="placeSearchFocused = false; closePlaceSuggestions()"
+        (keydown)="onPlaceSearchKeydown($event)">
+      <p id="map-search-help" class="search-help">Place suggestions search title text; they do not verify or uniquely identify locations.</p>
+      @if (placeSearchFocused) {
+        @if (placeSuggestionsLoading) { <p class="search-feedback" role="status">Loading place suggestions…</p> }
+        @if (placeSuggestionsError) { <p class="search-feedback" role="status">{{ placeSuggestionsError }}</p> }
+        @if (placeSuggestionsQueried && !placeSuggestions.length) { <p class="search-feedback" role="status">No place suggestions. You can still search project titles.</p> }
+        @if (placeSuggestions.length) {
+          <ul id="map-place-options" class="place-options" role="listbox" aria-label="Place-name suggestions">
+            @for (place of placeSuggestions; track place; let index = $index) {
+              <li [id]="'map-place-' + index" role="option" [attr.aria-selected]="activePlaceIndex === index"
+                (pointerdown)="$event.preventDefault(); selectPlaceSuggestion(place)" (click)="selectPlaceSuggestion(place)">{{ place }}</li>
+            }
+          </ul>
+        }
+      }
+    </div>
     <div><label for="map-area">Area</label><select #mapArea id="map-area" [value]="areaId"><option value="">All available areas</option>@for (area of areas; track area.id) { <option [value]="area.id">{{ area.name }} ({{ area.areaType }})</option> }</select></div>
     <div><label for="map-agency">Agency</label><select #mapAgency id="map-agency" [value]="agencyId"><option value="">All available agencies</option>@for (agency of agencies; track agency.id) { <option [value]="agency.id">{{ agency.name }}</option> }</select></div>
     <button type="submit">Apply filters <span aria-hidden="true">↗</span></button>
   </form>
+  <div class="layer-control">
+    <label><input #candidateToggle type="checkbox" [checked]="showCandidates" (change)="toggleCandidates(candidateToggle.checked)"> Show possible place-name matches</label>
+    <p>Unverified title matches can be ambiguous or unrelated. Markers are administrative reference points, not project sites.</p>
+    <p class="legend"><span class="verified-key"></span> Verified location <span class="candidate-key"></span> Unverified place match</p>
+    @if (showCandidates && (areaId || agencyId)) { <p class="filter-warning" role="status">Suggestions are hidden while an area or agency filter is applied; the suggestions endpoint cannot filter by area or agency. Clear both filters and apply to see them.</p> }
+  </div>
   <div class="map-status">
     <span><span class="status-dot" [class.warning]="snapshot?.state !== 'Available'"></span> Snapshot: <strong>{{ snapshot?.state || 'Checking' }}</strong></span>
     @if (snapshot?.publishedAtUtc) { <span>Published {{ snapshot?.publishedAtUtc | date:'medium' }}</span> }
@@ -22,7 +51,7 @@
   @if (error) { <div class="message error" role="alert">{{ error }} <button type="button" class="text-button" (click)="retry()">Try again ↻</button></div> }
   @if (snapshot?.state === 'Importing' && !loading) { <div class="message" role="status">Importing the first snapshot. We’ll check again automatically.</div> }
   @if (loading) { <div class="message" role="status">Loading verified locations…</div> }
-  <div #map class="map-canvas" aria-label="Map of verified project locations"></div>
+  <div #map class="map-canvas" aria-label="Map of verified project locations and optional unverified suggestions"></div>
   <p class="map-note">Map tiles © OpenStreetMap contributors. Tile requests are sent to OpenStreetMap. Project allocations are not spending or proof of implementation.</p>
   @if (loaded && !loading && !error && !points.length) {
     <div class="empty" role="status"><strong>No verified project locations in this view.</strong><p>Try moving the map or changing the filters. The map may be empty until verified locations are imported.</p></div>
@@ -36,5 +65,23 @@
   @if (nextFactId && nextLocationId) {
     <div class="more"><button type="button" class="outline" (click)="loadMore()" [disabled]="loading">{{ loading ? 'Loading…' : 'Load more locations' }} ↓</button></div>
   }
-  <p class="coverage">{{ coverageNote || 'Only verified exact locations linked to confirmed project identities are shown. Geographic allocation totals are not available; one allocation may cover multiple locations.' }}</p>
+  @if (showCandidates && !areaId && !agencyId) {
+    <section class="candidate-results" aria-labelledby="candidate-heading">
+      <div class="candidate-heading"><h3 id="candidate-heading">Unverified suggestions</h3><button type="button" class="text-button" (click)="refreshCandidates()" [disabled]="!pageQueryReady || candidatesLoading">Refresh suggestions ↻</button></div>
+      <p>Possible city, municipality and province name matches from project titles. A match can be ambiguous or unrelated; a marker is not a project site. Province-only matches are listed without a marker.</p>
+      <p>Showing loaded project matches across the Philippines, not only this map view. Search or load more to find other results.</p>
+      @if (candidatesLoading) { <div class="message" role="status">Loading unverified suggestions…</div> }
+      @if (candidateError) { <div class="message error" role="alert">{{ candidateError }} <button type="button" class="text-button" (click)="refreshCandidates()">Try again ↻</button></div> }
+      @if (candidatesLoaded && !candidatesLoading && !candidateError && !candidates.length) { <div class="empty" role="status"><strong>No place-name matches found.</strong><p>An empty result does not mean there are no projects or locations.</p></div> }
+      @if (candidates.length) {
+        <details class="point-list"><summary>View loaded unverified suggestions as a list <span>+</span></summary>
+          <ul>@for (candidate of candidates; track candidate.id) { <li><strong>{{ candidate.title }}</strong> <span>{{ formatAmount(candidate.amountPhp) }}</span><ul>@for (place of candidate.places; track place.code) { <li><button type="button" (click)="openCandidate(candidate)">Possible {{ place.kind }}: {{ place.name }}{{ place.province ? ', ' + place.province : '' }} ({{ place.region }}){{ place.latitude === null ? ' (no map point)' : '' }} — view source row</button></li> }</ul></li> }</ul>
+        </details>
+      }
+      @if (nextCandidateId) { <div class="more"><button type="button" class="outline" (click)="loadMoreCandidates()" [disabled]="candidatesLoading">{{ candidatesLoading ? 'Loading…' : 'Load more unverified suggestions' }} ↓</button></div> }
+      @if (candidateCoverageNote) { <p>{{ candidateCoverageNote }}</p> }
+      @if (candidateAttribution) { <p>Place data: {{ candidateAttribution }}</p> }
+    </section>
+  }
+  <p class="coverage">{{ coverageNote || 'Verified locations must be exact and linked to confirmed project identities. Geographic allocation totals are not available; one allocation may cover multiple locations.' }}</p>
 </section>

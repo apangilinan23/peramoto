@@ -8,5 +8,9 @@ button { cursor: pointer; }
 ::selection { background: #c9e78d; color: #11392a; }
 .project-map-marker { border: 0; background: transparent; }
 .project-map-marker span { display: block; width: 22px; height: 22px; border: 3px solid white; border-radius: 50%; background: #245c3b; box-shadow: 0 1px 5px #183b2c88; }
+.candidate-map-marker { border: 0; background: transparent; }
+.candidate-map-marker span { display: block; width: 20px; height: 20px; margin: 2px; border: 3px solid white; background: #a45b19; transform: rotate(45deg); box-shadow: 0 1px 5px #55320c88; }
 .leaflet-popup-content { color: #173b2b; overflow-wrap: anywhere; }
 .leaflet-popup-content p { margin: 8px 0; }
+.map-popup-label { display: block; color: #8a501b; font-size: 11px; font-weight: bold; margin-bottom: 6px; }
+.map-popup-action { border: 0; padding: 8px 11px; background: #173e2d; color: #fff; font-size: 12px; font-weight: bold; }

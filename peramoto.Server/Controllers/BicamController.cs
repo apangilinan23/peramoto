@@ -177,6 +177,59 @@ public sealed class BicamController(PeramotoDbContext db, BicamSyncQueue syncQue
             LocationSourceUri = locationRaw.RequestUri, LocationRecordLocator = locationObservation.RecordLocator
         };
 
+    [HttpGet("map/place-names")]
+    public IActionResult GetPlaceNames([FromServices] LocalGazetteer gazetteer, [FromQuery] string? q, [FromQuery] int limit = 10)
+    {
+        var query = q?.Trim();
+        if (query is null || query.Length is < 2 or > 100 || limit is < 1 or > 20)
+            return BadRequest(new ProblemDetails { Title = "Invalid place-name query", Status = 400 });
+        return Ok(new BicamPlaceNamesDto(gazetteer.SuggestNames(query, limit)));
+    }
+
+    [HttpGet("map/gazetteer")]
+    public async Task<IActionResult> GetGazetteerSuggestions([FromServices] LocalGazetteer gazetteer,
+        [FromQuery] long? afterId, [FromQuery] long? batchId, [FromQuery] int limit = 30,
+        [FromQuery] string? q = null, CancellationToken cancellationToken = default)
+    {
+        if (afterId < 1 || batchId < 1 || (afterId is not null && batchId is null) || limit is < 1 or > 100 || q?.Length > 200)
+            return BadRequest(new ProblemDetails { Title = "Invalid pagination or search parameter", Status = 400 });
+        syncQueue.Request();
+        var snapshot = await GetSnapshotAsync(cancellationToken);
+        if (snapshot.BatchId is null) return PendingOrUnavailable(snapshot);
+        if (batchId is not null && batchId != snapshot.BatchId)
+            return Conflict(new ProblemDetails { Title = "The published snapshot changed; restart pagination.", Status = 409 });
+
+        var query = from fact in db.BudgetFacts.AsNoTracking()
+                    join version in db.BudgetVersions.AsNoTracking() on fact.BudgetVersionId equals version.Id
+                    join observation in db.SourceObservations.AsNoTracking() on fact.SourceObservationId equals observation.Id
+                    join raw in db.RawResponses.AsNoTracking() on observation.RawResponseId equals raw.Id
+                    where fact.ImportBatchId == snapshot.BatchId && version.FiscalYear == 2027 &&
+                          version.Stage == "Bicam" && fact.FactKind == "Project"
+                    select new { fact.Id, fact.Title, fact.Amount, fact.AmountState, raw.RequestUri, observation.RecordLocator };
+        if (!string.IsNullOrWhiteSpace(q)) query = query.Where(x => x.Title.Contains(q));
+        var matches = new List<BicamGazetteerSuggestionDto>();
+        var cursor = afterId ?? 0;
+        while (matches.Count <= limit)
+        {
+            var rows = await query.Where(x => x.Id > cursor).OrderBy(x => x.Id).Take(500).ToListAsync(cancellationToken);
+            if (rows.Count == 0) break;
+            foreach (var row in rows)
+            {
+                cursor = row.Id;
+                var places = gazetteer.Find(row.Title);
+                if (places.Count == 0) continue;
+                matches.Add(new BicamGazetteerSuggestionDto(row.Id.ToString(CultureInfo.InvariantCulture), row.Title,
+                    row.Amount?.ToString("0.00", CultureInfo.InvariantCulture), row.AmountState,
+                    row.RequestUri, row.RecordLocator, places));
+                if (matches.Count > limit) break;
+            }
+            if (rows.Count < 500) break;
+        }
+        var items = matches.Take(limit).ToArray();
+        return Ok(new BicamGazetteerSuggestionsDto(snapshot, items,
+            matches.Count > limit ? items[^1].Id : null));
+    }
+
     [HttpGet("map/candidates")]
     public async Task<IActionResult> GetMapCandidates([FromQuery] BicamMapCandidateQuery parameters, CancellationToken cancellationToken)
     {
@@ -288,6 +341,14 @@ public sealed record BicamMapPageDto(BicamSnapshotDto Snapshot, IReadOnlyList<Bi
 public sealed record BicamMapAreaDto(string Id, string Name, string AreaType, string? ParentAreaId);
 public sealed record BicamMapFilterAgencyDto(string Id, string Name);
 public sealed record BicamMapFiltersDto(BicamSnapshotDto Snapshot, IReadOnlyList<BicamMapAreaDto> Areas, IReadOnlyList<BicamMapFilterAgencyDto> Agencies);
+public sealed record BicamPlaceNamesDto(IReadOnlyList<string> Items);
+public sealed record BicamGazetteerSuggestionDto(string Id, string Title, string? AmountPhp, string AmountState,
+    string SourceRequestUri, string SourceRecordLocator, IReadOnlyList<GazetteerPlace> Places);
+public sealed record BicamGazetteerSuggestionsDto(BicamSnapshotDto Snapshot, IReadOnlyList<BicamGazetteerSuggestionDto> Items, string? NextAfterId)
+{
+    public string Attribution => "Philippine Statistics Authority, Philippine Standard Geographic Code (2Q 2026); reference points derived from PSA/NAMRIA boundaries (4Q 2023) via Tenasia/ph-psgc and faeldon/philippines-json-maps.";
+    public string CoverageNote => "Place names are unverified text matches and may be ambiguous or unrelated to the project. Reference points identify administrative areas, not project sites; provinces have no point.";
+}
 public sealed class BicamMapCandidateQuery
 {
     public decimal? South { get; set; }

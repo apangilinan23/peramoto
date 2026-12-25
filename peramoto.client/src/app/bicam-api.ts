@@ -99,6 +99,36 @@ export interface BicamMapQuery {
   afterLocationId?: string;
 }
 
+export interface GazetteerPlace {
+  code: string;
+  name: string;
+  kind: string;
+  province: string | null;
+  region: string;
+  latitude: string | null;
+  longitude: string | null;
+}
+
+export interface BicamMapCandidate {
+  id: string;
+  title: string;
+  amountPhp: string | null;
+  amountState: string;
+  sourceRequestUri: string;
+  sourceRecordLocator: string;
+  places: GazetteerPlace[];
+}
+
+export interface BicamMapCandidates {
+  snapshot: BicamSnapshot;
+  items: BicamMapCandidate[];
+  nextAfterId: string | null;
+  coverageNote: string;
+  attribution: string;
+}
+
+export type BicamCandidateQuery = Pick<BicamMapQuery, 'q' | 'batchId'> & { afterId?: string };
+
 // Convert JSON number tokens before parsing, including numbers in unstructured source data.
 export function parsePreservingNumbers(text: string): unknown {
   let result = '';
@@ -170,6 +200,10 @@ export class BicamApi {
     return this.get<BicamMapFilters>(`${this.base}/map/filters`);
   }
 
+  placeNames(query: string): Observable<HttpResponse<{ items: string[] } | BicamSnapshot>> {
+    return this.get<{ items: string[] }>(`${this.base}/map/place-names`, new HttpParams().set('q', query));
+  }
+
   mapProjects(query: BicamMapQuery): Observable<HttpResponse<BicamMapPage | BicamSnapshot>> {
     let params = new HttpParams()
       .set('south', query.south).set('north', query.north)
@@ -182,5 +216,12 @@ export class BicamApi {
       params = params.set('afterFactId', query.afterFactId).set('afterLocationId', query.afterLocationId);
     }
     return this.get<BicamMapPage>(`${this.base}/map/projects`, params);
+  }
+
+  mapCandidates(query: BicamCandidateQuery): Observable<HttpResponse<BicamMapCandidates | BicamSnapshot>> {
+    let params = new HttpParams().set('limit', 30).set('batchId', query.batchId);
+    if (query.q) params = params.set('q', query.q);
+    if (query.afterId) params = params.set('afterId', query.afterId);
+    return this.get<BicamMapCandidates>(`${this.base}/map/gazetteer`, params);
   }
 }

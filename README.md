@@ -37,32 +37,17 @@ The importer uses a SQL Server application lock, stores source responses and fin
 
 The current Bicam importer does not populate confirmed project identities, agency mappings or verified locations. Consequently the verified map may initially be empty even when budget rows exist. An evidence-based matching and verification process is still required; no locations are fabricated. Confirmed cross-version matching, GAA/expenditure/procurement imports, citizen reports and the remaining explorers are not implemented. Published-history immutability and geographical hierarchy validation are not enforced by the schema alone.
 
-## Self-hosted geocoding candidates
+## Offline place-name suggestions
 
-Geocoding is disabled by default. Run a self-hosted Nominatim instance with Philippine OpenStreetMap data before enabling it. Nominatim requires its own PostgreSQL/PostGIS database; the application continues to use SQL Server. See the [Nominatim installation guide](https://nominatim.org/release-docs/latest/admin/Installation/) and the [community container guide](https://github.com/mediagis/nominatim-docker). The public OSM Nominatim endpoint must not be used by this bulk background worker.
+The map uses a bundled local gazetteer by default; Docker, PostgreSQL and Nominatim are not required. The application database remains SQL Server. The gazetteer contains Philippine Statistics Authority [PSGC](https://psa.gov.ph/classification/psgc) names and codes from 2Q 2026, distributed by [Tenasia/ph-psgc](https://github.com/Tenasia/ph-psgc/tree/2026-Q2). City and municipality reference points are derived from PSA/NAMRIA 4Q 2023 boundaries via [faeldon/philippines-json-maps](https://github.com/faeldon/philippines-json-maps); its MIT notice is included alongside the data. Administrative boundaries and names may have changed since those releases.
 
-For local development, start Docker Desktop and run the following from the repository root, substituting a strong local password. The supplied Compose file binds only to localhost, uses a persistent Docker volume and downloads the Philippines extract. Importing it can take significant time and disk space; see the container guide for resource tuning. Do not commit the password or expose the service publicly.
+`GET /api/v1/bicam/2027/map/gazetteer?limit=30&q=baguio` returns source rows containing possible city, municipality or province names, with all matching places and source evidence. Names are matched as whole tokens, ignoring case and accents; matches can be ambiguous, unrelated, incomplete or incorrect. A reference point represents an administrative area, **not** a project site. Province-only matches and places without a known point have null coordinates and appear in the list without a marker. These matches are never promoted to verified locations.
 
-```powershell
-$env:NOMINATIM_PASSWORD = '<choose-a-password>'
-docker compose -f .\compose.nominatim.yaml up -d
-docker compose -f .\compose.nominatim.yaml logs -f nominatim
-```
+`GET /api/v1/bicam/2027/map/place-names?q=ba&limit=10` suggests distinct place-name search terms from the local gazetteer. The query must contain 2–100 characters and the limit is 1–20 (default 10). Matching ignores case and accents and includes city-name aliases. Suggestions are title-search terms, not geographic filters; identical names are combined and selecting one does not disambiguate a location. This endpoint does not require a published snapshot.
 
-Once the import completes, check `http://localhost:8080/status?format=json`; a JSON `status` of `0` indicates readiness. The supplied configuration does not automatically update OSM data. Manage updates and persistence according to the container guide.
+Results are not filtered by map bounds, agency or verified-area filters. Use `nextAfterId` as `afterId` with `snapshot.batchId` as `batchId` and the same search to continue; an altered snapshot returns HTTP 409. The frontend hides suggestions while unsupported agency or area filters are active and displays only loaded pages. No database migration or geocoding worker is needed for the local matcher.
 
-After applying the migration, set `Geocoding:Enabled` to `true` and `Geocoding:BaseUrl` to the self-hosted service URL ending in `/` in local configuration. For example, when the self-hosted API is actually running at that address:
-
-```json
-"Geocoding": {
-  "Enabled": true,
-  "BaseUrl": "http://localhost:8080/"
-}
-```
-
-The worker searches the full source-row title as provided, not a verified structured address. It makes at most one lookup per second per worker, uses a SQL Server application lock to prevent concurrent workers, caches identical requests for 30 days, and preserves the provider response. Titles shorter than four or longer than 500 characters are recorded as unsupported. Failed requests are logged and retried after one minute. Existing per-fact results are not automatically refreshed. Results are suggestions only: Nominatim may return a road or area centroid and does not establish that the project is located there. No review or approval workflow is implemented, and candidates are never promoted to verified points automatically.
-
-`GET /api/v1/bicam/2027/map/candidates?south=4&north=22&west=116&east=127` returns unverified suggestions separately from verified map points. Each result includes `verificationStatus: Unverified`, provider place details, source-row evidence and OpenStreetMap attribution. Preserve that warning and attribution in the UI. The result count is for the viewport; `processedSourceRows` and `totalSourceRows` describe processing for the active snapshot. For the next page, send `nextAfterFactId` as `afterFactId` and `snapshot.batchId` as `batchId`, with the same bounds and search. A changed snapshot returns HTTP 409. An empty response can mean processing is disabled, pending, unsupported or unmatched; it does not mean no projects exist.
+The previous Nominatim integration and `/map/candidates` endpoint remain available for existing data. The worker now requires `Geocoding:Provider` set to `Nominatim`, `Geocoding:Enabled` set to `true`, and a self-hosted `Geocoding:BaseUrl`; existing configurations without that explicit provider use the offline matcher only. The public OSM Nominatim endpoint must not be used by the bulk worker. Container logs may contain credentials; do not share them. Existing geocode results remain in SQL Server and are not used by the new map layer.
 
 ## SQL integration test
 
