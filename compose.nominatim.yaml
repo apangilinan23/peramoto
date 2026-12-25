@@ -1,0 +1,15 @@
+services:
+  nominatim:
+    image: mediagis/nominatim:5.3
+    shm_size: 1gb
+    environment:
+      PBF_URL: https://download.geofabrik.de/asia/philippines/philippines-latest.osm.pbf
+      NOMINATIM_PASSWORD: ${NOMINATIM_PASSWORD:?Set NOMINATIM_PASSWORD before starting Nominatim}
+      UPDATE_MODE: none
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - nominatim_data:/var/lib/postgresql/16/main
+
+volumes:
+  nominatim_data:

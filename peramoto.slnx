@@ -3,5 +3,6 @@
     <Build />
     <Deploy />
   </Project>
+  <Project Path="peramoto.Server.Tests/peramoto.Server.Tests.csproj" />
   <Project Path="peramoto.Server/peramoto.Server.csproj" />
 </Solution>

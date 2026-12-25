@@ -1,0 +1,40 @@
+<section class="map-section" id="project-map" aria-labelledby="map-title">
+  <div class="topline"><span>PLACE &amp; PUBLIC MONEY</span><span>VERIFIED LOCATIONS / FY2027</span></div>
+  <div class="map-heading">
+    <div><p class="kicker">EXPLORE THE MAP</p><h2 id="map-title">A closer look<br><em>across the islands.</em></h2></div>
+    <p>Explore verified, exact locations linked to confirmed project identities. Move or zoom the map to update the results.</p>
+  </div>
+  <form class="filters" (submit)="$event.preventDefault(); applyFilters(mapSearch.value, mapArea.value, mapAgency.value)">
+    <div class="search-control"><label for="map-search">Search project titles</label><input #mapSearch id="map-search" type="search" maxlength="200" [value]="q" placeholder="e.g. clinic"></div>
+    <div><label for="map-area">Area</label><select #mapArea id="map-area" [value]="areaId"><option value="">All available areas</option>@for (area of areas; track area.id) { <option [value]="area.id">{{ area.name }} ({{ area.areaType }})</option> }</select></div>
+    <div><label for="map-agency">Agency</label><select #mapAgency id="map-agency" [value]="agencyId"><option value="">All available agencies</option>@for (agency of agencies; track agency.id) { <option [value]="agency.id">{{ agency.name }}</option> }</select></div>
+    <button type="submit">Apply filters <span aria-hidden="true">↗</span></button>
+  </form>
+  <div class="map-status">
+    <span><span class="status-dot" [class.warning]="snapshot?.state !== 'Available'"></span> Snapshot: <strong>{{ snapshot?.state || 'Checking' }}</strong></span>
+    @if (snapshot?.publishedAtUtc) { <span>Published {{ snapshot?.publishedAtUtc | date:'medium' }}</span> }
+    @if (snapshot?.lastCheckedAtUtc) { <span>Last checked {{ snapshot?.lastCheckedAtUtc | date:'medium' }}</span> }
+  </div>
+  @if (snapshot?.state === 'Stale' || snapshot?.state === 'Refreshing') {
+    <div class="message warning" role="status">{{ snapshot?.state === 'Stale' ? 'The last refresh failed; this snapshot may be out of date.' : 'A refresh is in progress; showing the published snapshot.' }}</div>
+  }
+  @if (notice) { <div class="message" role="status">{{ notice }}</div> }
+  @if (error) { <div class="message error" role="alert">{{ error }} <button type="button" class="text-button" (click)="retry()">Try again ↻</button></div> }
+  @if (snapshot?.state === 'Importing' && !loading) { <div class="message" role="status">Importing the first snapshot. We’ll check again automatically.</div> }
+  @if (loading) { <div class="message" role="status">Loading verified locations…</div> }
+  <div #map class="map-canvas" aria-label="Map of verified project locations"></div>
+  <p class="map-note">Map tiles © OpenStreetMap contributors. Tile requests are sent to OpenStreetMap. Project allocations are not spending or proof of implementation.</p>
+  @if (loaded && !loading && !error && !points.length) {
+    <div class="empty" role="status"><strong>No verified project locations in this view.</strong><p>Try moving the map or changing the filters. The map may be empty until verified locations are imported.</p></div>
+  }
+  @if (points.length) {
+    <details class="point-list">
+      <summary>View loaded locations as a list <span>+</span></summary>
+      <ul>@for (point of points; track point.id + ':' + point.locationId) { <li><button type="button" (click)="openPoint(point)">{{ point.title }} <span>{{ formatAmount(point.amountPhp) }}</span></button></li> }</ul>
+    </details>
+  }
+  @if (nextFactId && nextLocationId) {
+    <div class="more"><button type="button" class="outline" (click)="loadMore()" [disabled]="loading">{{ loading ? 'Loading…' : 'Load more locations' }} ↓</button></div>
+  }
+  <p class="coverage">{{ coverageNote || 'Only verified exact locations linked to confirmed project identities are shown. Geographic allocation totals are not available; one allocation may cover multiple locations.' }}</p>
+</section>

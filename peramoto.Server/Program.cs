@@ -1,12 +1,46 @@
+using Microsoft.EntityFrameworkCore;
+using peramoto.Server.BetterGov;
+using peramoto.Server.Data;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
+builder.Services.AddDbContext<PeramotoDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Peramoto")
+        ?? throw new InvalidOperationException("Connection string 'Peramoto' is not configured.")));
+builder.Services.AddHttpClient<BicamDataService>(client =>
+{
+    client.BaseAddress = new Uri("https://budget.bettergov.ph/api/v1/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Peramoto/0.1 (+https://github.com/apangilinan23/peramoto)");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<BicamImportService>();
+builder.Services.AddSingleton<BicamSyncQueue>();
+builder.Services.AddHostedService<BicamSyncWorker>();
+var geocodingEnabled = builder.Configuration.GetValue<bool>("Geocoding:Enabled");
+if (geocodingEnabled)
+{
+    var geocodingBaseAddress = NominatimClient.ValidateBaseAddress(builder.Configuration["Geocoding:BaseUrl"]);
+    builder.Services.AddHttpClient<NominatimClient>(client =>
+    {
+        client.BaseAddress = geocodingBaseAddress;
+        client.Timeout = TimeSpan.FromSeconds(30);
+        client.MaxResponseContentBufferSize = 1024 * 1024;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Peramoto/0.1 (+https://github.com/apangilinan23/peramoto)");
+        client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddScoped<BicamGeocodingService>();
+    builder.Services.AddHostedService<BicamGeocodingWorker>();
+}
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+if (!geocodingEnabled) app.Logger.LogInformation("Bicam geocoding is disabled; configure a self-hosted Nominatim instance to enable it.");
 
 app.UseDefaultFiles();
 app.MapStaticAssets();

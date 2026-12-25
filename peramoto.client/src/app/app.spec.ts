@@ -1,45 +1,129 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component } from '@angular/core';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { RouterTestingModule } from '@angular/router/testing';
 import { App } from './app';
+import { formatAmount, parsePreservingNumbers, sourceFields } from './bicam-api';
 
-describe('App', () => {
-  let component: App;
+const snapshot = { batchId: '9007199254740993', publishedAtUtc: null, lastCheckedAtUtc: null, state: 'Available' };
+const overview = '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"attribution":"BetterGov.PH (independent provider)","sourceResponse":{"meta":{},"data":{"title":"FY2027 Bicam"}}}';
+const project = { id: '10', title: 'Clinic', amountPhp: '0.00', amountState: 'Known', sourceRecordId: 'source', sourceRequestUri: 'https://example.test', sourceRecordLocator: '/data/rows/0' };
+
+@Component({ selector: 'app-project-map', template: '', standalone: false })
+class ProjectMapStub {}
+
+describe('Bicam frontend', () => {
   let fixture: ComponentFixture<App>;
-  let httpMock: HttpTestingController;
+  let component: App;
+  let http: HttpTestingController;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [App],
-      imports: [HttpClientTestingModule]
+      declarations: [App, ProjectMapStub],
+      imports: [HttpClientTestingModule, RouterTestingModule]
     }).compileComponents();
-  });
-
-  beforeEach(() => {
     fixture = TestBed.createComponent(App);
     component = fixture.componentInstance;
-    httpMock = TestBed.inject(HttpTestingController);
+    http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => {
-    httpMock.verify();
+    fixture.destroy();
+    http.verify();
   });
 
-  it('should create the app', () => {
-    expect(component).toBeTruthy();
+  it('preserves numeric tokens in raw JSON and formats decimal strings without rounding', () => {
+    const raw = parsePreservingNumbers('{"number":9007199254740993,"decimal":123456789012345.67,"quoted":"123 \\"4\\"","nested":[0,1e30]}') as Record<string, unknown>;
+    expect(raw['number']).toBe('9007199254740993');
+    expect(raw['decimal']).toBe('123456789012345.67');
+    expect(raw['quoted']).toBe('123 "4"');
+    expect(sourceFields(raw).find(field => field.key === 'nested')?.value).toContain('1e30');
+    expect(formatAmount('123456789012345.67')).toBe('₱123,456,789,012,345.67');
+    expect(formatAmount('0.00')).toBe('₱0.00');
+    expect(formatAmount(null)).toBe('Not available');
   });
 
-  it('should retrieve weather forecasts from the server', () => {
-    const mockForecasts = [
-      { date: '2021-10-01', temperatureC: 20, temperatureF: 68, summary: 'Mild' },
-      { date: '2021-10-02', temperatureC: 25, temperatureF: 77, summary: 'Warm' }
-    ];
+  it('polls an importing snapshot and loads projects once it is published', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush('{"batchId":null,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Importing"}', { status: 202, statusText: 'Accepted' });
+    expect(component.snapshot?.state).toBe('Importing');
+    tick(5000);
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(JSON.stringify({ snapshot, items: [], nextAfterId: null }));
+    expect(component.overview?.sourceResponse.data.title).toBe('FY2027 Bicam');
+  }));
 
-    component.ngOnInit();
-
-    const req = httpMock.expectOne('/weatherforecast');
-    expect(req.request.method).toEqual('GET');
-    req.flush(mockForecasts);
-
-    expect(component.forecasts).toEqual(mockForecasts);
+  it('shows an unavailable state and retries the overview', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush('unavailable', { status: 503, statusText: 'Service Unavailable' });
+    expect(component.snapshot?.state).toBe('Unavailable');
+    expect(component.overviewError).toContain('unavailable');
+    component.loadOverview();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Stale"},"items":[],"nextAfterId":null}');
+    expect(component.snapshot?.state).toBe('Stale');
   });
-};
+
+  it('preserves search and exact snapshot ID for pagination and restarts after a conflict', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
+    component.query = 'clinic';
+    component.loadProjects();
+    http.expectOne(request => request.url.endsWith('/projects') && request.params.get('q') === 'clinic')
+      .flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[' + JSON.stringify(project) + '],"nextAfterId":"10"}');
+    component.loadProjects(true);
+    const next = http.expectOne(request => request.params.get('afterId') === '10');
+    expect(next.request.params.get('batchId')).toBe('9007199254740993');
+    expect(next.request.params.get('q')).toBe('clinic');
+    next.flush('', { status: 409, statusText: 'Conflict' });
+    const restarted = http.expectOne(request => request.url.endsWith('/projects') && !request.params.has('afterId'));
+    expect(restarted.request.params.get('q')).toBe('clinic');
+    restarted.flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
+    expect(component.paginationNotice).toContain('changed');
+    expect(component.projects.length).toBe(0);
+  });
+
+  it('explains that a missing detail row may belong to an older snapshot', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush('{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}');
+    component.projectId = '10';
+    component.loadDetail();
+    http.expectOne('/api/v1/bicam/2027/projects/10').flush('', { status: 404, statusText: 'Not Found' });
+    expect(component.detailError).toContain('IDs can change');
+  });
+
+  it('renders freshness, exact zero and unknown values in project rows', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    const unknown = { ...project, id: '11', title: 'Unknown amount', amountPhp: null, amountState: 'Unknown' };
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Refreshing"},"items":[' +
+      JSON.stringify(project) + ',' + JSON.stringify(unknown) + '],"nextAfterId":null}'
+    );
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('A refresh is in progress');
+    expect(text).toContain('₱0.00');
+    expect(text).toContain('Not available');
+    expect(text).toContain('Unknown amount');
+  });
+
+  it('renders project detail source numbers without losing precision', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"items":[],"nextAfterId":null}'
+    );
+    component.projectId = '10';
+    component.loadDetail();
+    http.expectOne('/api/v1/bicam/2027/projects/10').flush(
+      '{"snapshot":{"batchId":9007199254740993,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Available"},"project":' +
+      JSON.stringify(project) + ',"sourceRecord":{"bicam_php":9007199254740993.25}}'
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('9007199254740993.25');
+    expect(fixture.nativeElement.textContent).toContain('Clinic');
+  });
+});
