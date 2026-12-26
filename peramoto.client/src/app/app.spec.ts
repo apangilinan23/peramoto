@@ -47,12 +47,37 @@ describe('Bicam frontend', () => {
 
   it('polls an importing snapshot and loads projects once it is published', fakeAsync(() => {
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="progressbar"]')).not.toBeNull();
     http.expectOne('/api/v1/bicam/2027').flush('{"batchId":null,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Importing"}', { status: 202, statusText: 'Accepted' });
     expect(component.state.snapshot?.state).toBe('Importing');
+    fixture.detectChanges();
+    const progress = fixture.nativeElement.querySelector('[role="progressbar"]') as HTMLElement;
+    expect(progress.getAttribute('aria-label')).toBe('Loading snapshot');
+    expect(progress.hasAttribute('aria-valuenow')).toBeFalse();
     tick(5000);
     http.expectOne('/api/v1/bicam/2027').flush(overview);
     http.expectOne(request => request.url.endsWith('/projects')).flush(JSON.stringify({ snapshot, items: [], nextAfterId: null }));
     expect(component.state.overview?.sourceResponse.data.title).toBe('FY2027 Bicam');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="progressbar"]')).toBeNull();
+  }));
+
+  it('hides snapshot progress after a failed poll and shows it again on retry', fakeAsync(() => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/bicam/2027').flush(
+      '{"batchId":null,"publishedAtUtc":null,"lastCheckedAtUtc":null,"state":"Importing"}',
+      { status: 202, statusText: 'Accepted' }
+    );
+    tick(5000);
+    http.expectOne('/api/v1/bicam/2027').flush('', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="progressbar"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Importing the first snapshot');
+    component.state.loadOverview();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="progressbar"]')).not.toBeNull();
+    http.expectOne('/api/v1/bicam/2027').flush(overview);
+    http.expectOne(request => request.url.endsWith('/projects')).flush(JSON.stringify({ snapshot, items: [], nextAfterId: null }));
   }));
 
   it('cancels the previous list request when the route query changes', () => {

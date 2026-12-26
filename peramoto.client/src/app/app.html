@@ -81,6 +81,10 @@
       </div>
     </section>
 
+    @if (overviewLoading || (!overview && snapshot?.state === 'Importing' && !overviewError)) {
+      <div class="snapshot-progress" role="progressbar" aria-label="Loading snapshot"></div>
+    }
+
     @if (snapshot?.state === 'Stale' || snapshot?.state === 'Refreshing') {
       <div class="notice warning-notice" role="status">
         <strong>{{ snapshot?.state === 'Stale' ? 'Showing a stale snapshot.' : 'A refresh is in progress.' }}</strong>
@@ -91,8 +95,8 @@
     @if (overviewError) {
       <div class="notice error-notice" role="alert">{{ overviewError }} <button type="button" class="text-button" (click)="state.loadOverview()">Try again ↻</button></div>
     }
-    @if (!overview && (overviewLoading || snapshot?.state === 'Importing')) {
-      <div class="notice" role="status"><span class="spinner"></span> {{ snapshot?.state === 'Importing' ? 'Importing the first snapshot. This may take a little while; we’ll check again automatically.' : 'Loading the FY2027 overview…' }}</div>
+    @if (!overview && (overviewLoading || (snapshot?.state === 'Importing' && !overviewError))) {
+      <div class="notice" role="status">{{ snapshot?.state === 'Importing' ? 'Importing the first snapshot. This may take a little while; we’ll check again automatically.' : 'Loading the FY2027 overview…' }}</div>
     }
 
     @if (overview) {

@@ -8,4 +8,6 @@
 .footer-bottom a{color:#e8d98b;text-underline-offset:2px}
 .detail-meta{grid-template-columns:minmax(0,1fr)}
 .project-source-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:22px;padding:30px 0 0}.project-source-details strong{font-size:13px;line-height:1.5;overflow-wrap:anywhere}.project-source-details p{color:#647184;font-size:12px;margin:0}.source-documents{grid-column:1/-1}.source-documents a{display:inline-block;margin:0 20px 8px 0;color:#0038a8;font-size:12px;font-weight:bold}
+.snapshot-progress{height:4px;overflow:hidden;background:#d8dfe9}.snapshot-progress::after{content:'';display:block;width:35%;height:100%;background:#0038a8;animation:snapshot-loading 1.4s ease-in-out infinite}@keyframes snapshot-loading{from{transform:translateX(-100%)}to{transform:translateX(286%)}}
+@media(prefers-reduced-motion:reduce){.snapshot-progress::after{animation:none;transform:translateX(93%)}}
 .brand-mark{background:transparent}.brand-mark svg{box-shadow:0 0 0 1px #d8dfe9}.nav-active{border-bottom-color:#ce1126}.hero{border-bottom:5px solid #ce1126}
